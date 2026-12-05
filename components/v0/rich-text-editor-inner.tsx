@@ -19,7 +19,50 @@ interface RichTextEditorInnerProps {
   onChange: (value: string) => void;
 }
 
+// Quill's default uploader inlines images as base64 in the HTML, which made
+// posts over 1MB and broke caching on the public site. Upload to R2 instead and
+// insert the URL. Covers the toolbar image button, drag-drop and pasted files.
+// (Pasted HTML that already holds data: images is converted on save by the API.)
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
+
+async function uploadImage(file: File): Promise<string> {
+  const body = new FormData();
+  body.append("file", file);
+  const res = await fetch("/api/upload", { method: "POST", body });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !(data?.url || data?.secure_url)) {
+    throw new Error(data?.error || "Image upload failed");
+  }
+  return data.url || data.secure_url;
+}
+
+async function handleImageUpload(
+  this: { quill: InstanceType<typeof Quill> },
+  range: { index: number; length: number },
+  files: File[],
+) {
+  const quill = this.quill;
+  let index = range.index;
+  if (range.length) quill.deleteText(range.index, range.length, "user");
+  for (const file of files) {
+    try {
+      const url = await uploadImage(file);
+      quill.insertEmbed(index, "image", url, "user");
+      index += 1;
+    } catch (err) {
+      alert(
+        `Could not upload "${file.name}": ${err instanceof Error ? err.message : "upload failed"}`,
+      );
+    }
+  }
+  quill.setSelection(index, 0, "silent");
+}
+
 const modules = {
+  uploader: {
+    mimetypes: IMAGE_TYPES,
+    handler: handleImageUpload,
+  },
   // Disable Quill's built-in (unusable) table module; table-better replaces it.
   table: false,
   toolbar: [

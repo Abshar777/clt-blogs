@@ -122,7 +122,8 @@ export default function EditBlogPage() {
       if (response.ok) {
         router.push("/admin/dashboard");
       } else {
-        setError("Failed to update blog");
+        const body = await response.json().catch(() => null);
+        setError(body?.error || "Failed to update blog");
       }
     } catch (err) {
       setError("An error occurred");
