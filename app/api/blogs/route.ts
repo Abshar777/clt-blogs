@@ -4,20 +4,54 @@ import { Blog } from "@/lib/models/Blog"
 import { serializeBlog } from "@/lib/serializers/blog"
 import { uniqueSlug } from "@/lib/slug"
 import { normalizeBlogContent } from "@/lib/normalizeContent"
+import { ContentError, prepareContent } from "@/lib/inlineImages"
 import { type NextRequest, NextResponse } from "next/server"
 
+/** Whole minutes at 225 wpm, for records saved before readTime was required. */
+function estimateReadTime(html: string): number {
+  const words = html
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length
+  return Math.max(1, Math.ceil(words / 225))
+}
+
+/**
+ * GET /api/blogs
+ *   ?category=x  only posts tagged x
+ *   ?slug=x      only the post with that slug (full content)
+ *   ?summary=1   every field except `content` — what listing pages need.
+ *                Keeps the response small enough for the site to cache; the
+ *                full list grows with every post and once passed Next's 2MB
+ *                data-cache limit, which froze the site on stale data.
+ */
 export async function GET(request: NextRequest) {
   try {
-    // get query data
     const query = request.nextUrl.searchParams
     const category = query.get("category")
+    const slug = query.get("slug")
+    const summary = query.get("summary") === "1"
     await connectDB()
-    const blogs = await Blog.find(category ? { tags: { $in: [category] } } : {})
+
+    const filter: Record<string, unknown> = {}
+    if (category) filter.tags = { $in: [category] }
+    if (slug) filter.slug = slug
+
+    const blogs = await Blog.find(filter)
       .populate("authorId", "name profession link createdAt updatedAt")
       .populate("reviewerId", "name profession link createdAt updatedAt")
       .sort({ createdAt: -1 })
-    
-    return NextResponse.json(blogs.map(serializeBlog))
+
+    if (!summary) return NextResponse.json(blogs.map(serializeBlog))
+
+    return NextResponse.json(
+      blogs.map((b) => {
+        const { content, ...rest } = serializeBlog(b)
+        return { ...rest, readTime: rest.readTime || estimateReadTime(content || "") }
+      }),
+    )
   } catch (error) {
     console.error("GET /api/blogs error:", error)
     return NextResponse.json({ error: "Failed to fetch blogs" }, { status: 500 })
@@ -42,7 +76,7 @@ export async function POST(request: NextRequest) {
 
     const blog = await Blog.create({
       ...data,
-      content: normalizeBlogContent(data.content || ""),
+      content: await prepareContent(normalizeBlogContent(data.content || "")),
       slug: await uniqueSlug(data.slug || data.title),
       category: data.category || null,
       seo: data.seo || {},
@@ -62,6 +96,9 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(serializeBlog(populatedBlog || blog), { status: 201 })
   } catch (error) {
+    if (error instanceof ContentError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
+    }
     console.error("POST /api/blogs error:", error)
     return NextResponse.json({ error: "Failed to create blog" }, { status: 500 })
   }

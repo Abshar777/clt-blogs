@@ -4,6 +4,7 @@ import { Blog } from "@/lib/models/Blog"
 import { serializeBlog } from "@/lib/serializers/blog"
 import { uniqueSlug } from "@/lib/slug"
 import { normalizeBlogContent } from "@/lib/normalizeContent"
+import { ContentError, prepareContent } from "@/lib/inlineImages"
 import { type NextRequest, NextResponse } from "next/server"
 
 type RouteContext = { params: Promise<{ id: string }> }
@@ -71,7 +72,8 @@ export async function PUT(request: NextRequest, context: RouteContext) {
         ? data.relatedPosts
         : []
 
-    if (data.content !== undefined) payload.content = normalizeBlogContent(data.content)
+    if (data.content !== undefined)
+      payload.content = await prepareContent(normalizeBlogContent(data.content))
 
     // Only re-slug on explicit request. Changing a published post's URL
     // silently would orphan every existing inbound link.
@@ -97,6 +99,9 @@ export async function PUT(request: NextRequest, context: RouteContext) {
 
     return NextResponse.json(serializeBlog(blog))
   } catch (error) {
+    if (error instanceof ContentError) {
+      return NextResponse.json({ error: error.message }, { status: error.status })
+    }
     console.error("PUT /api/blogs/[id] error:", error)
     return NextResponse.json({ error: "Failed to update blog" }, { status: 500 })
   }

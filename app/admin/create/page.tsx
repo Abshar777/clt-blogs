@@ -90,7 +90,8 @@ export default function CreateBlogPage() {
       if (response.ok) {
         router.push("/admin/dashboard");
       } else {
-        setError("Failed to create blog");
+        const body = await response.json().catch(() => null);
+        setError(body?.error || "Failed to create blog");
       }
     } catch (err) {
       setError("An error occurred");
