@@ -1,3 +1,4 @@
+import { isAdminRequest } from "@/lib/adminSession"
 import { connectDB } from "@/lib/mongodb"
 import { Author } from "@/lib/models/Author"
 import { Blog } from "@/lib/models/Blog"
@@ -61,7 +62,7 @@ export async function GET(request: NextRequest) {
 export async function POST(request: NextRequest) {
   try {
     console.log("Request received")
-    const isAdmin = request.cookies.get("admin_auth")
+    const isAdmin = isAdminRequest(request)
     if (!isAdmin) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }

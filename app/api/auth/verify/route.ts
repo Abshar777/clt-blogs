@@ -1,8 +1,9 @@
+import { isAdminRequest } from "@/lib/adminSession"
 import { type NextRequest, NextResponse } from "next/server"
 
 export async function GET(request: NextRequest) {
   try {
-    const isAdmin = request.cookies.get("admin_auth")
+    const isAdmin = isAdminRequest(request)
 
     if (isAdmin) {
       return NextResponse.json({ authenticated: true }, { status: 200 })

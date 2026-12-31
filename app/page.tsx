@@ -100,7 +100,7 @@ const App: React.FC = () => {
 
   const handleLogout = async () => {
     try {
-      await fetch("/api/logout", { method: "POST" });
+      await fetch("/api/auth/logout", { method: "POST" });
     } finally {
       setCurrentUser(null);
     }

@@ -1,3 +1,4 @@
+import { isAdminRequest } from "@/lib/adminSession"
 import { type NextRequest, NextResponse } from "next/server"
 import { randomUUID } from "crypto"
 import { PutObjectCommand } from "@aws-sdk/client-s3"
@@ -12,7 +13,7 @@ function sanitizeName(name: string) {
 
 export async function POST(request: NextRequest) {
   try {
-    const isAdmin = request.cookies.get("admin_auth")
+    const isAdmin = isAdminRequest(request)
     if (!isAdmin) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }
