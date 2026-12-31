@@ -1,3 +1,9 @@
+import {
+  ADMIN_COOKIE,
+  ADMIN_SESSION_SECONDS,
+  createAdminToken,
+  safeEqual,
+} from "@/lib/adminSession"
 import { type NextRequest, NextResponse } from "next/server"
 
 export async function POST(request: NextRequest) {
@@ -14,7 +20,10 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    if (username === adminUsername && password === adminPassword) {
+    const usernameMatches = safeEqual(String(username ?? ""), adminUsername)
+    const passwordMatches = safeEqual(String(password ?? ""), adminPassword)
+
+    if (usernameMatches && passwordMatches) {
       const response = NextResponse.json(
         {
           success: true,
@@ -26,12 +35,11 @@ export async function POST(request: NextRequest) {
         { status: 200 },
       )
 
-      // Set auth cookie
-      response.cookies.set("admin_auth", "true", {
+      response.cookies.set(ADMIN_COOKIE, createAdminToken(), {
         httpOnly: true,
         secure: process.env.NODE_ENV === "production",
         sameSite: "lax",
-        maxAge: 60 * 60 * 24 * 7, // 7 days
+        maxAge: ADMIN_SESSION_SECONDS,
       })
 
       return response
